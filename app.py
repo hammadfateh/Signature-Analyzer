@@ -9,7 +9,7 @@ import streamlit as st
 from skimage.feature import hog
 
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & EXACT UI STYLING (LOADS IMMEDIATELY)
+# 1. PAGE CONFIG & EXACT UI STYLING
 # ---------------------------------------------------------
 st.set_page_config(
     page_title="Signature Analyzer",
@@ -52,15 +52,41 @@ st.markdown(
     [data-testid="stSidebar"] * {
         color: #F8FAFC;
     }
-    [data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div {
-        background-color: #222B4C;
-        border: 1px solid #36426E;
-        border-radius: 12px;
-        color: #FFFFFF;
-        padding: 0.25rem 0.4rem;
+
+    /* FIX 1: Dark Navy Selectbox with Visible White Text */
+    [data-testid="stSidebar"] [data-baseweb="select"] > div {
+        background-color: #222B4C !important;
+        border: 1px solid #36426E !important;
+        border-radius: 12px !important;
+        color: #FFFFFF !important;
+        min-height: 44px !important;
     }
-    [data-testid="stSidebar"] .stSelectbox svg {
-        fill: #CBD5E1;
+    [data-testid="stSidebar"] [data-baseweb="select"] div,
+    [data-testid="stSidebar"] [data-baseweb="select"] span,
+    [data-testid="stSidebar"] [data-baseweb="select"] input {
+        color: #FFFFFF !important;
+        background-color: transparent !important;
+    }
+    [data-testid="stSidebar"] [data-baseweb="select"] svg {
+        fill: #CBD5E1 !important;
+    }
+
+    /* Dropdown Menu Options Styling */
+    div[data-baseweb="popover"] > div,
+    ul[data-baseweb="menu"] {
+        background-color: #1E293B !important;
+        border: 1px solid #334155 !important;
+        border-radius: 12px !important;
+    }
+    ul[data-baseweb="menu"] li[role="option"] {
+        background-color: #1E293B !important;
+        color: #F8FAFC !important;
+        font-weight: 600 !important;
+    }
+    ul[data-baseweb="menu"] li[role="option"]:hover,
+    ul[data-baseweb="menu"] li[aria-selected="true"] {
+        background-color: #5B50EC !important;
+        color: #FFFFFF !important;
     }
 
     div[data-baseweb="slider"] div[role="slider"] {
@@ -119,29 +145,40 @@ st.markdown(
         display: inline-block;
     }
 
-    /* Pill Tabs */
+    /* FIX 2: Rounded Pill Tabs with Proper Padding & No Bottom Line */
     .stTabs [data-baseweb="tab-list"] {
-        background: transparent;
-        gap: 0.75rem;
-        margin-bottom: 0.8rem;
+        background: transparent !important;
+        border-bottom: none !important;
+        gap: 0.85rem !important;
+        margin-bottom: 1rem !important;
     }
-    .stTabs [data-baseweb="tab"] {
-        background-color: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 12px;
-        padding: 0.65rem 1.45rem;
-        font-weight: 700;
-        font-size: 0.92rem;
-        color: #334155;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    .stTabs [data-baseweb="tab-border"],
+    .stTabs [data-baseweb="tab-highlight"] {
+        display: none !important;
     }
-    .stTabs [aria-selected="true"] {
+    .stTabs button[data-baseweb="tab"] {
+        background-color: #FFFFFF !important;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 12px !important;
+        padding: 0.65rem 1.55rem !important;
+        height: auto !important;
+        color: #334155 !important;
+        font-weight: 700 !important;
+        font-size: 0.92rem !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+        transition: all 0.15s ease !important;
+    }
+    .stTabs button[data-baseweb="tab"] * {
+        color: inherit !important;
+    }
+    .stTabs button[data-baseweb="tab"]:hover {
+        border-color: #CBD5E1 !important;
+        background-color: #F8FAFC !important;
+    }
+    .stTabs button[data-baseweb="tab"][aria-selected="true"] {
         background-color: #141B3A !important;
         border-color: #141B3A !important;
         color: #FFFFFF !important;
-    }
-    .stTabs [data-baseweb="tab-highlight"] {
-        display: none;
     }
 
     div[role="radiogroup"] {
@@ -389,7 +426,7 @@ def load_ai_assets():
 
 
 # ---------------------------------------------------------
-# 3. OPENCV PREPROCESSING & INFERENCE (ORIGINAL LOGIC)
+# 3. OPENCV PREPROCESSING & INFERENCE
 # ---------------------------------------------------------
 def preprocess_signature(pil_img: Image.Image, target_size=(128, 256)) -> np.ndarray:
     img_rgb = np.array(pil_img.convert("RGB"))
@@ -486,7 +523,7 @@ def build_white_ring_svg(score_pct: float, is_genuine: bool) -> str:
 
 
 # ---------------------------------------------------------
-# 4. RENDER SIDEBAR & TOP HERO BANNER FIRST (INSTANT DISPLAY)
+# 4. RENDER SIDEBAR & TOP HERO BANNER
 # ---------------------------------------------------------
 default_threshold = get_default_threshold()
 
@@ -553,7 +590,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Load AI models safely after UI shell is visible
 with st.spinner("Initializing AI models..."):
     siamese_model, svm_model, scaler, load_err = load_ai_assets()
 
