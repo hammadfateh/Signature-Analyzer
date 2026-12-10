@@ -12,7 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & EXACT UI STYLING (UNCHANGED)
+# 1. PAGE CONFIG & EXACT UI STYLING (ONLY BACKGROUND UPDATED)
 # ---------------------------------------------------------
 st.set_page_config(
     page_title="Signature Analyzer",
@@ -36,8 +36,17 @@ st.markdown(
         background: transparent;
     }
 
+    /* Attractive Modern Ambient Mesh + Subtle Dot-Grid Background */
     .stApp {
-        background-color: #F3F5F9;
+        background-color: #F4F6FB;
+        background-image:
+            radial-gradient(circle at 10% 10%, rgba(91, 80, 236, 0.16) 0%, transparent 42%),
+            radial-gradient(circle at 90% 15%, rgba(17, 148, 136, 0.14) 0%, transparent 40%),
+            radial-gradient(circle at 85% 88%, rgba(99, 91, 255, 0.14) 0%, transparent 45%),
+            radial-gradient(circle at 15% 90%, rgba(14, 165, 233, 0.11) 0%, transparent 42%),
+            radial-gradient(rgba(91, 80, 236, 0.12) 1px, transparent 1px);
+        background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 26px 26px;
+        background-attachment: fixed;
         color: #141B3A;
     }
 
@@ -532,7 +541,7 @@ def build_white_ring_svg(score_pct: float, is_genuine: bool) -> str:
 
 
 # ---------------------------------------------------------
-# 4. DYNAMIC PER-SIGNATURE GRAPHS (UPDATES ON EVERY UPLOAD)
+# 4. DYNAMIC PER-SIGNATURE GRAPHS (UNCHANGED)
 # ---------------------------------------------------------
 def render_live_signature_graphs(mask_ref: np.ndarray, mask_q: np.ndarray, score_pct: float, req_pct: float, is_genuine: bool):
     st.markdown("")
