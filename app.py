@@ -1,5 +1,6 @@
 import os
 import json
+import inspect
 import numpy as np
 import cv2
 import joblib
@@ -7,17 +8,8 @@ from PIL import Image
 import streamlit as st
 from skimage.feature import hog
 
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
-import tensorflow as tf
-
-try:
-    import models.siamese_net
-except Exception:
-    pass
-
-
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & EXACT SAMPLE UI STYLING
+# 1. PAGE CONFIG & EXACT UI STYLING (LOADS IMMEDIATELY)
 # ---------------------------------------------------------
 st.set_page_config(
     page_title="Signature Analyzer",
@@ -35,15 +27,12 @@ st.markdown(
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    /* Hide default Streamlit header/footer clutter */
-    #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     [data-testid="stDecoration"] {display: none;}
     header[data-testid="stHeader"] {
         background: transparent;
     }
 
-    /* Main light background */
     .stApp {
         background-color: #F3F5F9;
         color: #141B3A;
@@ -74,7 +63,6 @@ st.markdown(
         fill: #CBD5E1;
     }
 
-    /* Slider accent color (#5B50EC) */
     div[data-baseweb="slider"] div[role="slider"] {
         background-color: #FFFFFF !important;
         border: 3px solid #5B50EC !important;
@@ -131,7 +119,7 @@ st.markdown(
         display: inline-block;
     }
 
-    /* Pill Tabs matching sample (#141B3A active, #FFFFFF inactive) */
+    /* Pill Tabs */
     .stTabs [data-baseweb="tab-list"] {
         background: transparent;
         gap: 0.75rem;
@@ -156,7 +144,6 @@ st.markdown(
         display: none;
     }
 
-    /* Mode selector */
     div[role="radiogroup"] {
         background: #FFFFFF;
         padding: 0.5rem 0.9rem;
@@ -165,7 +152,6 @@ st.markdown(
         margin-bottom: 1rem;
     }
 
-    /* Clean White Upload Cards */
     .upload-card {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
@@ -204,7 +190,6 @@ st.markdown(
         background: #F8FAFC;
     }
 
-    /* Primary Button (#5B50EC) */
     div.stButton > button[kind="primary"] {
         background-color: #5B50EC;
         color: #FFFFFF;
@@ -219,7 +204,6 @@ st.markdown(
         background-color: #4A3FDB;
     }
 
-    /* Full-Width Solid Verdict Banner (#0D9A6B Genuine / #DC2626 Forged) */
     .verdict-banner-genuine {
         background-color: #0D9A6B;
         border-radius: 18px;
@@ -259,7 +243,6 @@ st.markdown(
         margin: 0;
     }
 
-    /* 3 Solid Color-Coded KPI Cards (Indigo, Midnight Navy, Teal) */
     .kpi-indigo {
         background-color: #5B50EC;
         border-radius: 16px;
@@ -298,7 +281,6 @@ st.markdown(
         color: rgba(255, 255, 255, 0.82);
     }
 
-    /* White Confidence Bar Card */
     .confidence-card {
         background-color: #FFFFFF;
         border: 1px solid #E2E8F0;
@@ -327,7 +309,6 @@ st.markdown(
         border-radius: 999px;
     }
 
-    /* Clean White Image Frame Cards */
     .image-panel {
         background-color: #FFFFFF;
         border: 1px solid #E2E8F0;
@@ -348,41 +329,67 @@ st.markdown(
 
 
 # ---------------------------------------------------------
-# 2. ORIGINAL DATA & MODEL LOADER (UNCHANGED)
+# 2. LIGHTWEIGHT THRESHOLD LOADER & SAFE MODEL LOADER
 # ---------------------------------------------------------
-@st.cache_resource
-def load_ai_assets():
-    threshold = 0.81
+def get_default_threshold() -> float:
     thresh_path = os.path.join("models", "threshold_config.json")
     if os.path.exists(thresh_path):
         try:
             with open(thresh_path, "r", encoding="utf-8") as f:
-                threshold = float(json.load(f).get("optimal_threshold", 0.81))
+                return float(json.load(f).get("optimal_threshold", 0.81))
+        except Exception:
+            pass
+    return 0.81
+
+
+@st.cache_resource(show_spinner=False)
+def load_ai_assets():
+    siamese_model, svm_model, scaler, load_err = None, None, None, None
+    try:
+        os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
+        import tensorflow as tf
+
+        custom_objs = {}
+        try:
+            import models.siamese_net as snet
+            for name, obj in inspect.getmembers(snet):
+                if inspect.isfunction(obj) or inspect.isclass(obj):
+                    custom_objs[name] = obj
         except Exception:
             pass
 
-    siamese_model = None
-    siamese_path = os.path.join("models", "siamese_signature_model.keras")
-    if os.path.exists(siamese_path):
-        try:
-            siamese_model = tf.keras.models.load_model(
-                siamese_path, compile=False, safe_mode=False
-            )
-        except TypeError:
-            siamese_model = tf.keras.models.load_model(siamese_path, compile=False)
+        siamese_path = os.path.join("models", "siamese_signature_model.keras")
+        if os.path.exists(siamese_path):
+            try:
+                siamese_model = tf.keras.models.load_model(
+                    siamese_path,
+                    custom_objects=custom_objs or None,
+                    compile=False,
+                    safe_mode=False,
+                )
+            except TypeError:
+                siamese_model = tf.keras.models.load_model(
+                    siamese_path,
+                    custom_objects=custom_objs or None,
+                    compile=False,
+                )
+    except Exception as e:
+        load_err = f"Siamese CNN load warning: {e}"
 
-    svm_model, scaler = None, None
-    svm_path = os.path.join("models", "svm_baseline.pkl")
-    scaler_path = os.path.join("models", "feature_scaler.pkl")
-    if os.path.exists(svm_path) and os.path.exists(scaler_path):
-        svm_model = joblib.load(svm_path)
-        scaler = joblib.load(scaler_path)
+    try:
+        svm_path = os.path.join("models", "svm_baseline.pkl")
+        scaler_path = os.path.join("models", "feature_scaler.pkl")
+        if os.path.exists(svm_path) and os.path.exists(scaler_path):
+            svm_model = joblib.load(svm_path)
+            scaler = joblib.load(scaler_path)
+    except Exception as e:
+        load_err = f"{load_err or ''} | SVM load warning: {e}"
 
-    return siamese_model, svm_model, scaler, threshold
+    return siamese_model, svm_model, scaler, load_err
 
 
 # ---------------------------------------------------------
-# 3. ORIGINAL OPENCV PREPROCESSING & INFERENCE (UNCHANGED)
+# 3. OPENCV PREPROCESSING & INFERENCE (ORIGINAL LOGIC)
 # ---------------------------------------------------------
 def preprocess_signature(pil_img: Image.Image, target_size=(128, 256)) -> np.ndarray:
     img_rgb = np.array(pil_img.convert("RGB"))
@@ -435,7 +442,7 @@ def extract_single_features(mask: np.ndarray) -> np.ndarray:
 def run_verification(mask_ref, mask_q, engine, siamese_model, svm_model, scaler):
     if engine == "Siamese Neural Network":
         if siamese_model is None:
-            st.error("Siamese model file not found in models/.")
+            st.error("Siamese Neural Network could not be loaded on this server. Try switching AI model to Classical HOG + SVM in the left sidebar.")
             return None, None
         x1 = np.expand_dims(mask_ref, axis=(0, -1))
         x2 = np.expand_dims(mask_q, axis=(0, -1))
@@ -454,4 +461,334 @@ def run_verification(mask_ref, mask_q, engine, siamese_model, svm_model, scaler)
         if pair_feat.shape[1] != expected_dim:
             pair_feat = np.concatenate([f1, f2, np.abs(f1 - f2)]).reshape(1, -1)[:, :expected_dim]
         pair_scaled = scaler.transform(pair_feat)
-        prob_genuine = float
+        prob_genuine = float(svm_model.predict_proba(pair_scaled)[0][1])
+        pseudo_dist = float(-np.log(max(prob_genuine, 1e-6)))
+        return prob_genuine, pseudo_dist
+
+
+def build_white_ring_svg(score_pct: float, is_genuine: bool) -> str:
+    label = "MATCH" if is_genuine else "FORGED"
+    radius = 44
+    circ = 2 * np.pi * radius
+    offset = circ * (1.0 - np.clip(score_pct / 100.0, 0.0, 1.0))
+    return f"""
+    <svg width="114" height="114" viewBox="0 0 114 114" style="flex-shrink:0;">
+        <circle cx="57" cy="57" r="{radius}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="10" />
+        <circle cx="57" cy="57" r="{radius}" fill="none" stroke="#FFFFFF" stroke-width="10"
+                stroke-dasharray="{circ:.2f}" stroke-dashoffset="{offset:.2f}"
+                stroke-linecap="round" transform="rotate(-90 57 57)" />
+        <text x="57" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif"
+              font-size="18" font-weight="800" fill="#FFFFFF">{score_pct:.1f}%</text>
+        <text x="57" y="71" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif"
+              font-size="9.5" font-weight="700" letter-spacing="0.8" fill="#FFFFFF">{label}</text>
+    </svg>
+    """
+
+
+# ---------------------------------------------------------
+# 4. RENDER SIDEBAR & TOP HERO BANNER FIRST (INSTANT DISPLAY)
+# ---------------------------------------------------------
+default_threshold = get_default_threshold()
+
+with st.sidebar:
+    st.markdown(
+        """
+        <div style="margin-bottom:1.1rem;">
+            <div style="font-size:1.35rem; font-weight:800; color:#FFFFFF; display:flex; align-items:center; gap:0.5rem;">
+                ⚙️ Settings
+            </div>
+            <div style="font-size:0.86rem; color:#CBD5E1; margin-top:0.25rem; line-height:1.4;">
+                Choose how strict the check should be.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div style="font-size:0.85rem; color:#CBD5E1; font-weight:600; margin-bottom:0.25rem;">AI model</div>', unsafe_allow_html=True)
+    engine_choice = st.selectbox(
+        "AI model",
+        ["Siamese Neural Network", "Classical HOG + SVM"],
+        label_visibility="collapsed",
+    )
+
+    st.markdown("")
+    threshold_placeholder = st.empty()
+    threshold = st.slider(
+        "Strictness",
+        min_value=0.50,
+        max_value=0.98,
+        value=float(round(default_threshold, 2)),
+        step=0.01,
+        label_visibility="collapsed",
+    )
+    threshold_placeholder.markdown(
+        f'<div style="font-size:0.88rem; color:#E2E8F0; font-weight:600; margin-bottom:0.2rem;">Strictness: {threshold:.2f}</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        f"""
+        <div style="background-color:#222B4C; border:1px solid #36426E; border-radius:14px; padding:1rem 1.15rem; margin-top:0.9rem; line-height:1.65;">
+            <div style="font-size:0.92rem; font-weight:700; color:#FFFFFF;">Passing score: {threshold*100:.0f}%</div>
+            <div style="font-size:0.84rem; color:#CBD5E1;">81%: best for scans</div>
+            <div style="font-size:0.84rem; color:#CBD5E1;">90%+: bank-grade</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+st.markdown(
+    """
+    <div class="hero-banner">
+        <div>
+            <div class="hero-title">✒️ Signature Analyzer</div>
+            <div class="hero-sub">Check if a signature is genuine or forged in 3 steps.</div>
+        </div>
+        <div class="ready-pill">
+            <span class="ready-dot"></span> Ready
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Load AI models safely after UI shell is visible
+with st.spinner("Initializing AI models..."):
+    siamese_model, svm_model, scaler, load_err = load_ai_assets()
+
+if load_err:
+    st.warning(load_err)
+
+
+# ---------------------------------------------------------
+# 5. PILL NAVIGATION TABS
+# ---------------------------------------------------------
+tab_verify, tab_eval = st.tabs(
+    [
+        "Verify a signature",
+        "Accuracy and test results",
+    ]
+)
+
+# ==================== TAB 1: VERIFY A SIGNATURE ====================
+with tab_verify:
+    mode = st.radio(
+        "Input Source",
+        [
+            "📤 Upload Signatures",
+            "✅ Genuine Example",
+            "🚨 Forged Example",
+        ],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+
+    ref_img, q_img = None, None
+
+    if mode == "📤 Upload Signatures":
+        col1, col2 = st.columns(2, gap="large")
+        with col1:
+            st.markdown(
+                """
+                <div class="upload-card">
+                    <div class="upload-step">Step 1</div>
+                    <div class="upload-title">Original signature</div>
+                    <div class="upload-desc">Upload the known real signature sample.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            ref_file = st.file_uploader(
+                "Original signature",
+                type=["png", "jpg", "jpeg", "tif"],
+                key="ref_up",
+                label_visibility="collapsed",
+            )
+            if ref_file:
+                ref_img = Image.open(ref_file)
+                st.image(ref_img, caption=ref_file.name, use_container_width=True)
+
+        with col2:
+            st.markdown(
+                """
+                <div class="upload-card">
+                    <div class="upload-step">Step 2</div>
+                    <div class="upload-title">Signature to check</div>
+                    <div class="upload-desc">Upload the signature you want to verify.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            q_file = st.file_uploader(
+                "Signature to check",
+                type=["png", "jpg", "jpeg", "tif"],
+                key="q_up",
+                label_visibility="collapsed",
+            )
+            if q_file:
+                q_img = Image.open(q_file)
+                st.image(q_img, caption=q_file.name, use_container_width=True)
+    else:
+        demo_ref = os.path.join("test_images", "demo_ref.png")
+        demo_q = (
+            os.path.join("test_images", "demo_genuine.png")
+            if "Genuine" in mode
+            else os.path.join("test_images", "demo_forged.png")
+        )
+        if os.path.exists(demo_ref) and os.path.exists(demo_q):
+            ref_img = Image.open(demo_ref)
+            q_img = Image.open(demo_q)
+            c1, c2 = st.columns(2, gap="large")
+            with c1:
+                st.markdown('<div class="upload-card"><div class="upload-step">Step 1</div><div class="upload-title">Original signature (Writer #001)</div></div>', unsafe_allow_html=True)
+                st.image(ref_img, use_container_width=True)
+            with c2:
+                title_2 = "Signature to check (Genuine)" if "Genuine" in mode else "Signature to check (Forged)"
+                st.markdown(f'<div class="upload-card"><div class="upload-step">Step 2</div><div class="upload-title">{title_2}</div></div>', unsafe_allow_html=True)
+                st.image(q_img, use_container_width=True)
+
+    st.markdown("")
+    check_clicked = st.button("Step 3: Check Signature", type="primary")
+
+    if check_clicked or (mode != "📤 Upload Signatures" and ref_img is not None and q_img is not None):
+        if ref_img is None or q_img is None:
+            st.warning("Please upload both signatures first.")
+        else:
+            with st.spinner("Analyzing signature strokes..."):
+                mask_ref = preprocess_signature(ref_img)
+                mask_q = preprocess_signature(q_img)
+                similarity, distance = run_verification(
+                    mask_ref, mask_q, engine_choice, siamese_model, svm_model, scaler
+                )
+
+            if similarity is not None:
+                score_pct = similarity * 100.0
+                req_pct = threshold * 100.0
+                is_genuine = similarity >= threshold
+                ring_svg = build_white_ring_svg(score_pct, is_genuine)
+
+                st.markdown("")
+                if is_genuine:
+                    st.markdown(
+                        f"""
+                        <div class="verdict-banner-genuine">
+                            <div>
+                                <div class="verdict-heading">
+                                    <span>✔</span> Genuine signature: match confirmed
+                                </div>
+                                <p class="verdict-text">
+                                    The handwriting matches closely. {score_pct:.1f}% passes the required {req_pct:.0f}%.
+                                </p>
+                            </div>
+                            {ring_svg}
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"""
+                        <div class="verdict-banner-forged">
+                            <div>
+                                <div class="verdict-heading">
+                                    <span>✖</span> Forgery warning: signatures do not match
+                                </div>
+                                <p class="verdict-text">
+                                    The match score is only {score_pct:.1f}%, which is below the required {req_pct:.0f}%.
+                                </p>
+                            </div>
+                            {ring_svg}
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+                k1, k2, k3 = st.columns(3, gap="medium")
+                with k1:
+                    st.markdown(
+                        f"""
+                        <div class="kpi-indigo">
+                            <div class="kpi-top">Match score</div>
+                            <div class="kpi-big">{score_pct:.1f}%</div>
+                            <div class="kpi-bottom">Higher = closer</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with k2:
+                    st.markdown(
+                        f"""
+                        <div class="kpi-navy">
+                            <div class="kpi-top">Required score</div>
+                            <div class="kpi-big">{req_pct:.0f}%</div>
+                            <div class="kpi-bottom">Set in sidebar</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with k3:
+                    st.markdown(
+                        f"""
+                        <div class="kpi-teal">
+                            <div class="kpi-top">Difference</div>
+                            <div class="kpi-big">{distance:.4f}</div>
+                            <div class="kpi-bottom">Lower = better</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+                bar_width = float(np.clip(score_pct, 0.0, 100.0))
+                st.markdown(
+                    f"""
+                    <div class="confidence-card">
+                        <div class="confidence-label">Overall match confidence: {score_pct:.1f}%</div>
+                        <div class="progress-track">
+                            <div class="progress-fill" style="width:{bar_width:.1f}%;"></div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                v1, v2 = st.columns(2, gap="large")
+                with v1:
+                    st.markdown('<div class="image-panel"><div class="image-panel-title">Cleaned Original Signature (128×256)</div></div>', unsafe_allow_html=True)
+                    st.image((mask_ref * 255).astype(np.uint8), use_container_width=True)
+                with v2:
+                    st.markdown('<div class="image-panel"><div class="image-panel-title">Cleaned Checked Signature (128×256)</div></div>', unsafe_allow_html=True)
+                    st.image((mask_q * 255).astype(np.uint8), use_container_width=True)
+
+
+# ==================== TAB 2: ACCURACY AND TEST RESULTS ====================
+with tab_eval:
+    m1, m2, m3, m4 = st.columns(4, gap="medium")
+    with m1:
+        st.markdown('<div class="kpi-indigo"><div class="kpi-top">Siamese Accuracy</div><div class="kpi-big">78.44%</div><div class="kpi-bottom">+9.55% vs SVM</div></div>', unsafe_allow_html=True)
+    with m2:
+        st.markdown('<div class="kpi-navy"><div class="kpi-top">False Accept Rate</div><div class="kpi-big">9.33%</div><div class="kpi-bottom">3x safer than SVM</div></div>', unsafe_allow_html=True)
+    with m3:
+        st.markdown('<div class="kpi-teal"><div class="kpi-top">Precision</div><div class="kpi-big">87.65%</div><div class="kpi-bottom">High reliability</div></div>', unsafe_allow_html=True)
+    with m4:
+        st.markdown('<div class="kpi-indigo"><div class="kpi-top">ROC-AUC Score</div><div class="kpi-big">0.8374</div><div class="kpi-bottom">Unseen CEDAR writers</div></div>', unsafe_allow_html=True)
+
+    st.markdown("")
+    g1, g2 = st.columns(2, gap="large")
+    with g1:
+        st.markdown('<div class="image-panel"><div class="image-panel-title">Confusion Matrix (Unseen Test Writers)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/confusion_matrix.png"):
+            st.image("evaluation/confusion_matrix.png", use_container_width=True)
+
+        st.markdown('<div class="image-panel"><div class="image-panel-title">ROC Curve: Deep Siamese vs. Classical SVM</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/roc_auc_comparison.png"):
+            st.image("evaluation/roc_auc_comparison.png", use_container_width=True)
+
+    with g2:
+        st.markdown('<div class="image-panel"><div class="image-panel-title">FAR vs. FRR Trade-Off & EER (0.81)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/far_frr_eer_curve.png"):
+            st.image("evaluation/far_frr_eer_curve.png", use_container_width=True)
+
+        st.markdown('<div class="image-panel"><div class="image-panel-title">Siamese Network Training & Validation Loss</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/training_loss_curve.png"):
+            st.image("evaluation/training_loss_curve.png", use_container_width=True)
