@@ -7,9 +7,12 @@ import joblib
 from PIL import Image
 import streamlit as st
 from skimage.feature import hog
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & EXACT UI STYLING
+# 1. PAGE CONFIG & EXACT UI STYLING (UNCHANGED)
 # ---------------------------------------------------------
 st.set_page_config(
     page_title="Signature Analyzer",
@@ -372,7 +375,7 @@ st.markdown(
 
 
 # ---------------------------------------------------------
-# 2. LIGHTWEIGHT THRESHOLD LOADER & SAFE MODEL LOADER
+# 2. LIGHTWEIGHT THRESHOLD LOADER & SAFE MODEL LOADER (UNCHANGED)
 # ---------------------------------------------------------
 def get_default_threshold() -> float:
     thresh_path = os.path.join("models", "threshold_config.json")
@@ -432,7 +435,7 @@ def load_ai_assets():
 
 
 # ---------------------------------------------------------
-# 3. OPENCV PREPROCESSING & INFERENCE
+# 3. OPENCV PREPROCESSING & INFERENCE (UNCHANGED)
 # ---------------------------------------------------------
 def preprocess_signature(pil_img: Image.Image, target_size=(128, 256)) -> np.ndarray:
     img_rgb = np.array(pil_img.convert("RGB"))
@@ -529,7 +532,117 @@ def build_white_ring_svg(score_pct: float, is_genuine: bool) -> str:
 
 
 # ---------------------------------------------------------
-# 4. RENDER SIDEBAR & TOP HERO BANNER
+# 4. DYNAMIC PER-SIGNATURE GRAPHS (UPDATES ON EVERY UPLOAD)
+# ---------------------------------------------------------
+def render_live_signature_graphs(mask_ref: np.ndarray, mask_q: np.ndarray, score_pct: float, req_pct: float, is_genuine: bool):
+    st.markdown("")
+    g_col1, g_col2 = st.columns(2, gap="large")
+
+    # Graph 1: Left-to-Right Ink Stroke Density Wave
+    with g_col1:
+        st.markdown('<div class="image-panel"><div class="image-panel-title">Live Graph 1: Handwriting Stroke Wave (Left to Right)</div></div>', unsafe_allow_html=True)
+        prof_ref = mask_ref.mean(axis=0) * 100.0
+        prof_q = mask_q.mean(axis=0) * 100.0
+        kernel = np.ones(9) / 9.0
+        wave_ref = np.convolve(prof_ref, kernel, mode="same")
+        wave_q = np.convolve(prof_q, kernel, mode="same")
+        x_axis = np.linspace(0, 100, len(wave_ref))
+
+        fig1, ax1 = plt.subplots(figsize=(6.2, 3.2), dpi=130)
+        fig1.patch.set_facecolor("#FFFFFF")
+        ax1.set_facecolor("#F8FAFC")
+        ax1.plot(x_axis, wave_ref, color="#141B3A", linewidth=2.2, label="Original Signature")
+        ax1.fill_between(x_axis, wave_ref, color="#141B3A", alpha=0.08)
+        ax1.plot(x_axis, wave_q, color="#5B50EC", linewidth=2.2, linestyle="--", label="Checked Signature")
+        ax1.fill_between(x_axis, wave_q, color="#5B50EC", alpha=0.10)
+        ax1.set_xlabel("Signature Position (Start → End %)", fontsize=8.5, color="#475569")
+        ax1.set_ylabel("Ink Density (%)", fontsize=8.5, color="#475569")
+        ax1.tick_params(labelsize=8, colors="#475569")
+        ax1.grid(True, linestyle=":", alpha=0.5, color="#CBD5E1")
+        ax1.spines["top"].set_visible(False)
+        ax1.spines["right"].set_visible(False)
+        ax1.legend(frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0", fontsize=8)
+        fig1.tight_layout()
+        st.pyplot(fig1, use_container_width=True)
+        plt.close(fig1)
+
+    # Graph 2: Section-by-Section Stroke Match (Start, Middle, End)
+    with g_col2:
+        st.markdown('<div class="image-panel"><div class="image-panel-title">Live Graph 2: Section-by-Section Match (%)</div></div>', unsafe_allow_html=True)
+        k_dil = np.ones((5, 5), np.uint8)
+        ref_d = cv2.dilate((mask_ref > 0.5).astype(np.uint8), k_dil) > 0
+        q_d = cv2.dilate((mask_q > 0.5).astype(np.uint8), k_dil) > 0
+
+        w = mask_ref.shape[1]
+        slices = [
+            ("Start (Initials)", slice(0, w // 3)),
+            ("Middle Strokes", slice(w // 3, 2 * w // 3)),
+            ("Ending Stroke", slice(2 * w // 3, w)),
+        ]
+        labels, values = [], []
+        for name, sl in slices:
+            r_s = ref_d[:, sl]
+            q_s = q_d[:, sl]
+            denom = float(r_s.sum() + q_s.sum())
+            if denom == 0:
+                sec_score = 100.0
+            else:
+                dice = (2.0 * float(np.logical_and(r_s, q_s).sum()) / denom) * 100.0
+                sec_score = float(np.clip(dice, 0.0, 100.0))
+            labels.append(name)
+            values.append(sec_score)
+
+        fig2, ax2 = plt.subplots(figsize=(6.2, 3.2), dpi=130)
+        fig2.patch.set_facecolor("#FFFFFF")
+        ax2.set_facecolor("#F8FAFC")
+        bar_colors = ["#5B50EC", "#119488", "#141B3A"]
+        bars = ax2.bar(labels, values, color=bar_colors, width=0.48, zorder=3)
+        ax2.axhline(req_pct, color="#DC2626", linestyle="--", linewidth=1.3, label=f"Passing Mark ({req_pct:.0f}%)", zorder=4)
+        ax2.set_ylim(0, 112)
+        ax2.set_ylabel("Section Match (%)", fontsize=8.5, color="#475569")
+        ax2.tick_params(labelsize=8.5, colors="#141B3A")
+        ax2.grid(axis="y", linestyle=":", alpha=0.5, color="#CBD5E1", zorder=0)
+        ax2.spines["top"].set_visible(False)
+        ax2.spines["right"].set_visible(False)
+        for bar, val in zip(bars, values):
+            ax2.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                val + 2.5,
+                f"{val:.1f}%",
+                ha="center",
+                va="bottom",
+                fontsize=8.5,
+                fontweight="bold",
+                color="#141B3A",
+            )
+        ax2.legend(frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0", fontsize=8, loc="upper right")
+        fig2.tight_layout()
+        st.pyplot(fig2, use_container_width=True)
+        plt.close(fig2)
+
+    # Graph 3: Live Score vs. Security Threshold Comparison
+    st.markdown('<div class="image-panel"><div class="image-panel-title">Live Graph 3: Signature Match Score vs. Security Threshold</div></div>', unsafe_allow_html=True)
+    fig3, ax3 = plt.subplots(figsize=(11, 2.0), dpi=130)
+    fig3.patch.set_facecolor("#FFFFFF")
+    ax3.set_facecolor("#F8FAFC")
+    score_color = "#0D9A6B" if is_genuine else "#DC2626"
+    ax3.barh(["Checked Signature"], [score_pct], color=score_color, height=0.45, zorder=3, label=f"Your Signature ({score_pct:.1f}%)")
+    ax3.axvline(req_pct, color="#141B3A", linestyle="--", linewidth=2.0, zorder=4, label=f"Required Cutoff ({req_pct:.0f}%)")
+    ax3.set_xlim(0, 105)
+    ax3.set_xlabel("Similarity Score (%)", fontsize=8.5, color="#475569")
+    ax3.tick_params(labelsize=8.5, colors="#141B3A")
+    ax3.grid(axis="x", linestyle=":", alpha=0.5, color="#CBD5E1", zorder=0)
+    ax3.spines["top"].set_visible(False)
+    ax3.spines["right"].set_visible(False)
+    ax3.text(min(score_pct + 1.5, 96), 0, f"{score_pct:.1f}%", va="center", fontsize=9, fontweight="bold", color=score_color)
+    ax3.legend(frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0", fontsize=8, loc="lower right")
+    fig3.tight_layout()
+    st.pyplot(fig3, use_container_width=True)
+    plt.close(fig3)
+
+
+# ---------------------------------------------------------
+# 5. RENDER SIDEBAR & TOP HERO BANNER (UNCHANGED)
 # ---------------------------------------------------------
 default_threshold = get_default_threshold()
 
@@ -604,7 +717,7 @@ if load_err:
 
 
 # ---------------------------------------------------------
-# 5. PILL NAVIGATION TABS
+# 6. PILL NAVIGATION TABS
 # ---------------------------------------------------------
 tab_verify, tab_eval = st.tabs(
     [
@@ -802,8 +915,11 @@ with tab_verify:
                     st.markdown('<div class="image-panel"><div class="image-panel-title">Cleaned Checked Signature (128×256)</div></div>', unsafe_allow_html=True)
                     st.image((mask_q * 255).astype(np.uint8), use_container_width=True)
 
+                # Dynamic Live Graphs for Uploaded Signatures
+                render_live_signature_graphs(mask_ref, mask_q, score_pct, req_pct, is_genuine)
 
-# ==================== TAB 2: ACCURACY AND TEST RESULTS ====================
+
+# ==================== TAB 2: ACCURACY AND TEST RESULTS (UNCHANGED) ====================
 with tab_eval:
     m1, m2, m3, m4 = st.columns(4, gap="medium")
     with m1:
