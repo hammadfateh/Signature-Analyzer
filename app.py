@@ -9,7 +9,7 @@ import streamlit as st
 from skimage.feature import hog
 
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & HIGH-SPECIFICITY UI STYLING
+# 1. PAGE CONFIG & EXACT UI STYLING
 # ---------------------------------------------------------
 st.set_page_config(
     page_title="Signature Analyzer",
@@ -53,43 +53,48 @@ st.markdown(
         color: #F8FAFC;
     }
 
-    /* FIX 1: High-Specificity Dark Selectbox with Crisp White Text */
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(#_):not(#_):not(#_) > div:not(#_):not(#_) {
-        background: #222B4C !important;
+    /* FORCE Dark Navy Background on EVERY Layer of Sidebar Selectbox */
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"],
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] div,
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="base-input"] {
         background-color: #222B4C !important;
-        border: 1px solid #36426E !important;
+        background: #222B4C !important;
+        border-color: #36426E !important;
         border-radius: 12px !important;
         color: #FFFFFF !important;
-        min-height: 44px !important;
+        -webkit-text-fill-color: #FFFFFF !important;
     }
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(#_):not(#_):not(#_) div:not(#_):not(#_),
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(#_):not(#_):not(#_) span:not(#_):not(#_),
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(#_):not(#_):not(#_) input:not(#_):not(#_) {
-        background: transparent !important;
-        background-color: transparent !important;
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] > div {
+        border: 1px solid #36426E !important;
+        min-height: 44px !important;
+        padding-left: 0.4rem !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] span,
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] input {
         color: #FFFFFF !important;
         -webkit-text-fill-color: #FFFFFF !important;
         font-weight: 600 !important;
+        font-size: 0.92rem !important;
     }
-    section[data-testid="stSidebar"] div[data-testid="stSelectbox"] svg:not(#_):not(#_) {
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] svg {
         fill: #FFFFFF !important;
         color: #FFFFFF !important;
     }
 
-    /* Dropdown Menu List Styling */
-    div[data-baseweb="popover"]:not(#_):not(#_) > div,
-    ul[data-baseweb="menu"]:not(#_):not(#_) {
+    /* Dropdown Menu Options Styling */
+    div[data-baseweb="popover"] > div,
+    ul[data-baseweb="menu"] {
         background-color: #1E293B !important;
         border: 1px solid #334155 !important;
         border-radius: 12px !important;
     }
-    ul[data-baseweb="menu"]:not(#_):not(#_) li[role="option"] {
+    ul[data-baseweb="menu"] li[role="option"] {
         background-color: #1E293B !important;
         color: #F8FAFC !important;
         font-weight: 600 !important;
     }
-    ul[data-baseweb="menu"]:not(#_):not(#_) li[role="option"]:hover,
-    ul[data-baseweb="menu"]:not(#_):not(#_) li[aria-selected="true"] {
+    ul[data-baseweb="menu"] li[role="option"]:hover,
+    ul[data-baseweb="menu"] li[aria-selected="true"] {
         background-color: #5B50EC !important;
         color: #FFFFFF !important;
     }
@@ -150,20 +155,20 @@ st.markdown(
         display: inline-block;
     }
 
-    /* FIX 2: High-Specificity Rounded Pill Tabs */
-    div[data-testid="stTabs"] div[data-baseweb="tab-list"]:not(#_):not(#_):not(#_) {
+    /* Rounded Pill Tabs */
+    div[data-testid="stTabs"] div[data-baseweb="tab-list"] {
         background: transparent !important;
         border-bottom: none !important;
         gap: 0.85rem !important;
         margin-bottom: 1rem !important;
     }
-    div[data-testid="stTabs"] div[data-baseweb="tab-border"]:not(#_):not(#_),
-    div[data-testid="stTabs"] div[data-baseweb="tab-highlight"]:not(#_):not(#_) {
+    div[data-testid="stTabs"] div[data-baseweb="tab-border"],
+    div[data-testid="stTabs"] div[data-baseweb="tab-highlight"] {
         display: none !important;
         height: 0 !important;
         background: transparent !important;
     }
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:not(#_):not(#_):not(#_) {
+    div[data-testid="stTabs"] button[data-baseweb="tab"] {
         background-color: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
         border-radius: 12px !important;
@@ -174,10 +179,10 @@ st.markdown(
         font-size: 0.92rem !important;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
     }
-    div[data-testid="stTabs"] button[data-baseweb="tab"]:not(#_):not(#_):not(#_) * {
+    div[data-testid="stTabs"] button[data-baseweb="tab"] * {
         color: inherit !important;
     }
-    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"]:not(#_):not(#_):not(#_) {
+    div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
         background-color: #141B3A !important;
         border-color: #141B3A !important;
         color: #FFFFFF !important;
