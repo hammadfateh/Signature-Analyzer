@@ -1,6 +1,5 @@
 import os
 import json
-from datetime import datetime
 import numpy as np
 import cv2
 import joblib
@@ -8,21 +7,20 @@ from PIL import Image
 import streamlit as st
 from skimage.feature import hog
 
-# TensorFlow & Custom Siamese Layer Registration
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 import tensorflow as tf
 
 try:
-    import models.siamese_net  # Registers custom layers/losses if defined
+    import models.siamese_net
 except Exception:
     pass
 
 
 # ---------------------------------------------------------
-# 1. PAGE CONFIG & PROFESSIONAL EXECUTIVE CSS
+# 1. PAGE CONFIG & USER-FRIENDLY MODERN DESIGN SYSTEM
 # ---------------------------------------------------------
 st.set_page_config(
-    page_title="Signature Analyzer | Forensic AI Verification",
+    page_title="Signature Analyzer — Easy Signature Verification",
     page_icon="✒️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -31,107 +29,238 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Clean web app look: hide default Streamlit clutter */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    [data-testid="stDecoration"] {display: none;}
+    header[data-testid="stHeader"] {
+        background: transparent;
+    }
+
+    .stApp {
+        background-color: #F8FAFC;
+        color: #1E293B;
+    }
+
     .block-container {
         padding-top: 1.5rem;
-        padding-bottom: 2.5rem;
-        max-width: 1280px;
+        padding-bottom: 3rem;
+        max-width: 1240px;
     }
-    .hero-card {
-        background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
-        color: #FFFFFF;
-        padding: 1.6rem 2rem;
-        border-radius: 14px;
-        margin-bottom: 1.4rem;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+    /* Soft, Welcoming Light Sidebar */
+    [data-testid="stSidebar"] {
+        background-color: #FFFFFF;
+        border-right: 1px solid #E2E8F0;
     }
-    .hero-title {
-        font-size: 1.85rem;
-        font-weight: 700;
-        margin: 0 0 0.35rem 0;
-        letter-spacing: -0.02em;
-    }
-    .hero-sub {
-        font-size: 0.98rem;
-        color: #CBD5E1;
-        margin: 0 0 0.9rem 0;
-    }
-    .badge-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-    }
-    .hero-badge {
-        background: rgba(255, 255, 255, 0.14);
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        color: #F8FAFC;
-        padding: 0.25rem 0.75rem;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        font-weight: 500;
-    }
-    .upload-header {
-        font-size: 1.05rem;
-        font-weight: 700;
-        color: #0F172A;
-        margin-bottom: 0.2rem;
-    }
-    .verdict-genuine {
-        background-color: #ECFDF5;
-        border-left: 6px solid #10B981;
-        border: 1px solid #A7F3D0;
-        border-left-width: 6px;
-        padding: 1.15rem 1.4rem;
-        border-radius: 10px;
-        color: #065F46;
-        margin: 1rem 0;
-    }
-    .verdict-forged {
-        background-color: #FEF2F2;
-        border-left: 6px solid #EF4444;
-        border: 1px solid #FECACA;
-        border-left-width: 6px;
-        padding: 1.15rem 1.4rem;
-        border-radius: 10px;
-        color: #991B1B;
-        margin: 1rem 0;
-    }
-    .kpi-card {
+
+    /* Friendly Top App Header */
+    .welcome-banner {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
-        border-radius: 12px;
-        padding: 1rem 1.1rem;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-        text-align: center;
+        border-radius: 20px;
+        padding: 1.4rem 1.8rem;
+        margin-bottom: 1.3rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
     }
-    .kpi-label {
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #64748B;
-        font-weight: 600;
+    .brand-wrap {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
     }
-    .kpi-value {
-        font-size: 1.65rem;
-        font-weight: 700;
+    .brand-logo {
+        width: 52px;
+        height: 52px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
+        color: #FFFFFF;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.55rem;
+        box-shadow: 0 8px 16px rgba(37, 99, 235, 0.22);
+    }
+    .app-heading {
+        font-size: 1.5rem;
+        font-weight: 800;
         color: #0F172A;
-        margin-top: 0.25rem;
+        letter-spacing: -0.02em;
+        margin: 0;
     }
-    .kpi-note {
-        font-size: 0.78rem;
-        color: #475569;
+    .app-tagline {
+        font-size: 0.92rem;
+        color: #64748B;
         margin-top: 0.2rem;
     }
-    div.stButton > button[kind="primary"] {
-        background-color: #2563EB;
-        border: none;
-        border-radius: 10px;
-        padding: 0.65rem 1.5rem;
+    .ready-chip {
+        background: #ECFDF5;
+        color: #059669;
+        border: 1px solid #A7F3D0;
+        padding: 0.4rem 0.95rem;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+
+    /* Friendly Pill Tabs */
+    .stTabs [data-baseweb="tab-list"] {
+        background: #FFFFFF;
+        padding: 0.45rem;
+        border-radius: 16px;
+        border: 1px solid #E2E8F0;
+        gap: 0.5rem;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 12px;
+        padding: 0.6rem 1.3rem;
         font-weight: 600;
-        font-size: 1rem;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+        font-size: 0.94rem;
+        color: #475569;
+    }
+    .stTabs [aria-selected="true"] {
+        background: #EFF6FF !important;
+        color: #2563EB !important;
+        font-weight: 700 !important;
+    }
+    .stTabs [data-baseweb="tab-highlight"] {
+        display: none;
+    }
+
+    /* Mode Selector Pills */
+    div[role="radiogroup"] {
+        background: #FFFFFF;
+        padding: 0.45rem 0.75rem;
+        border-radius: 14px;
+        border: 1px solid #E2E8F0;
+        margin-bottom: 1rem;
+    }
+
+    /* Upload Step Cards */
+    .step-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 18px;
+        padding: 1.35rem 1.5rem;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+        margin-bottom: 0.75rem;
+    }
+    .step-pill {
+        display: inline-block;
+        background: #EFF6FF;
+        color: #2563EB;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 0.25rem 0.7rem;
+        border-radius: 999px;
+        margin-bottom: 0.5rem;
+    }
+    .step-title {
+        font-size: 1.12rem;
+        font-weight: 700;
+        color: #0F172A;
+        margin-bottom: 0.25rem;
+    }
+    .step-help {
+        font-size: 0.88rem;
+        color: #64748B;
+        line-height: 1.45;
+    }
+
+    /* Friendly Dropzone */
+    [data-testid="stFileUploaderDropzone"] {
+        background: #F8FAFC;
+        border: 2px dashed #93C5FD;
+        border-radius: 16px;
+        padding: 1.25rem;
+        transition: all 0.2s ease;
+    }
+    [data-testid="stFileUploaderDropzone"]:hover {
+        border-color: #2563EB;
+        background: #EFF6FF;
+    }
+
+    /* Big, Friendly Primary Button */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+        color: #FFFFFF;
+        border: none;
+        border-radius: 14px;
+        padding: 0.85rem 2.2rem;
+        font-weight: 700;
+        font-size: 1.05rem;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.25);
+        transition: all 0.2s ease;
     }
     div.stButton > button[kind="primary"]:hover {
-        background-color: #1D4ED8;
+        transform: translateY(-1px);
+        box-shadow: 0 12px 24px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Clear Result Cards */
+    .result-pass {
+        background: #ECFDF5;
+        border: 2px solid #34D399;
+        border-radius: 18px;
+        padding: 1.4rem 1.7rem;
+        color: #065F46;
+    }
+    .result-fail {
+        background: #FEF2F2;
+        border: 2px solid #F87171;
+        border-radius: 18px;
+        padding: 1.4rem 1.7rem;
+        color: #991B1B;
+    }
+
+    /* Easy-to-Read Metric Cards */
+    .info-tile {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 16px;
+        padding: 1.2rem 1.35rem;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.03);
+    }
+    .info-label {
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: #64748B;
+    }
+    .info-number {
+        font-size: 1.85rem;
+        font-weight: 800;
+        color: #0F172A;
+        margin: 0.25rem 0;
+    }
+    .info-hint {
+        font-size: 0.8rem;
+        color: #64748B;
+    }
+
+    /* Clean AI Vision Card */
+    .vision-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 16px;
+        padding: 1rem;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .vision-label {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: #1E293B;
+        margin-bottom: 0.5rem;
     }
     </style>
     """,
@@ -140,7 +269,7 @@ st.markdown(
 
 
 # ---------------------------------------------------------
-# 2. CACHED MODEL & CONFIG LOADERS
+# 2. CACHED MODEL & CONFIG LOADER (SAME CORE LOGIC)
 # ---------------------------------------------------------
 @st.cache_resource
 def load_ai_assets():
@@ -149,17 +278,19 @@ def load_ai_assets():
     if os.path.exists(thresh_path):
         try:
             with open(thresh_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                threshold = float(data.get("optimal_threshold", 0.81))
+                threshold = float(json.load(f).get("optimal_threshold", 0.81))
         except Exception:
             pass
 
     siamese_model = None
     siamese_path = os.path.join("models", "siamese_signature_model.keras")
     if os.path.exists(siamese_path):
-        siamese_model = tf.keras.models.load_model(
-            siamese_path, compile=False, safe_mode=False
-        )
+        try:
+            siamese_model = tf.keras.models.load_model(
+                siamese_path, compile=False, safe_mode=False
+            )
+        except TypeError:
+            siamese_model = tf.keras.models.load_model(siamese_path, compile=False)
 
     svm_model, scaler = None, None
     svm_path = os.path.join("models", "svm_baseline.pkl")
@@ -172,52 +303,42 @@ def load_ai_assets():
 
 
 # ---------------------------------------------------------
-# 3. OPENCV PREPROCESSING & FEATURE EXTRACTION PIPELINE
+# 3. OPENCV PREPROCESSING & VERIFICATION (SAME CORE LOGIC)
 # ---------------------------------------------------------
 def preprocess_signature(pil_img: Image.Image, target_size=(128, 256)) -> np.ndarray:
-    """Converts raw signature image into a clean, aspect-preserved 128x256 binary tensor."""
     img_rgb = np.array(pil_img.convert("RGB"))
     gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
 
-    # Denoise & Otsu Adaptive Binarization (white strokes on black background)
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
-    # Remove tiny background specks
     kernel = np.ones((2, 2), np.uint8)
     cleaned = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
 
-    # Tight Bounding Box Crop around ink strokes
     coords = cv2.findNonZero(cleaned)
     if coords is not None:
         x, y, w, h = cv2.boundingRect(coords)
         pad = 8
-        x1 = max(0, x - pad)
-        y1 = max(0, y - pad)
-        x2 = min(cleaned.shape[1], x + w + pad)
-        y2 = min(cleaned.shape[0], y + h + pad)
+        x1, y1 = max(0, x - pad), max(0, y - pad)
+        x2, y2 = min(cleaned.shape[1], x + w + pad), min(cleaned.shape[0], y + h + pad)
         cropped = cleaned[y1:y2, x1:x2]
     else:
         cropped = cleaned
 
-    # Aspect-ratio preserving resize & center padding to (128, 256)
     target_h, target_w = target_size
     h, w = cropped.shape
     scale = min((target_w - 16) / max(w, 1), (target_h - 16) / max(h, 1))
-    new_w = max(1, int(w * scale))
-    new_h = max(1, int(h * scale))
+    new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
     resized = cv2.resize(cropped, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
     canvas = np.zeros((target_h, target_w), dtype=np.uint8)
-    y_offset = (target_h - new_h) // 2
-    x_offset = (target_w - new_w) // 2
-    canvas[y_offset : y_offset + new_h, x_offset : x_offset + new_w] = resized
+    y_off, x_off = (target_h - new_h) // 2, (target_w - new_w) // 2
+    canvas[y_off : y_off + new_h, x_off : x_off + new_w] = resized
 
     return (canvas > 40).astype(np.float32)
 
 
 def extract_single_features(mask: np.ndarray) -> np.ndarray:
-    """Extracts HOG + Hu Moments features for Classical SVM comparison."""
     hog_feats = hog(
         mask,
         orientations=9,
@@ -232,27 +353,10 @@ def extract_single_features(mask: np.ndarray) -> np.ndarray:
     return np.concatenate([hog_feats, hu_log])
 
 
-def create_alignment_overlay(mask_ref: np.ndarray, mask_q: np.ndarray) -> np.ndarray:
-    """Creates an RGB forensic overlay: White=Overlap, Cyan=Reference Only, Coral=Questioned Only."""
-    h, w = mask_ref.shape
-    overlay = np.zeros((h, w, 3), dtype=np.uint8)
-    ref_bool = mask_ref > 0.5
-    q_bool = mask_q > 0.5
-
-    overlap = ref_bool & q_bool
-    only_ref = ref_bool & (~q_bool)
-    only_q = (~ref_bool) & q_bool
-
-    overlay[only_ref] = [56, 189, 248]    # Sky Cyan (Reference stroke)
-    overlay[only_q] = [248, 113, 113]     # Soft Red (Questioned stroke)
-    overlay[overlap] = [255, 255, 255]    # Pure White (Matched stroke)
-    return overlay
-
-
 def run_verification(mask_ref, mask_q, engine, siamese_model, svm_model, scaler):
-    if engine == "Siamese Neural Network":
+    if engine == "Siamese Neural Network (Recommended)":
         if siamese_model is None:
-            st.error("Siamese model file not found in models/.")
+            st.error("AI model file not found in models/.")
             return None, None
         x1 = np.expand_dims(mask_ref, axis=(0, -1))
         x2 = np.expand_dims(mask_q, axis=(0, -1))
@@ -262,7 +366,7 @@ def run_verification(mask_ref, mask_q, engine, siamese_model, svm_model, scaler)
         return similarity, distance
     else:
         if svm_model is None or scaler is None:
-            st.error("SVM model or scaler not found in models/.")
+            st.error("Baseline model file not found in models/.")
             return None, None
         f1 = extract_single_features(mask_ref)
         f2 = extract_single_features(mask_q)
@@ -276,59 +380,79 @@ def run_verification(mask_ref, mask_q, engine, siamese_model, svm_model, scaler)
         return prob_genuine, pseudo_dist
 
 
+def render_friendly_gauge(score_pct: float, is_genuine: bool) -> str:
+    color = "#10B981" if is_genuine else "#EF4444"
+    label = "MATCH" if is_genuine else "MISMATCH"
+    radius = 52
+    circ = 2 * np.pi * radius
+    offset = circ * (1.0 - np.clip(score_pct / 100.0, 0.0, 1.0))
+    return f"""
+    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
+        <svg width="136" height="136" viewBox="0 0 136 136">
+            <circle cx="68" cy="68" r="{radius}" fill="none" stroke="#E2E8F0" stroke-width="11" />
+            <circle cx="68" cy="68" r="{radius}" fill="none" stroke="{color}" stroke-width="11"
+                    stroke-dasharray="{circ:.2f}" stroke-dashoffset="{offset:.2f}"
+                    stroke-linecap="round" transform="rotate(-90 68 68)" />
+            <text x="68" y="65" text-anchor="middle" font-family="Inter, sans-serif"
+                  font-size="22" font-weight="800" fill="#0F172A">{score_pct:.1f}%</text>
+            <text x="68" y="85" text-anchor="middle" font-family="Inter, sans-serif"
+                  font-size="10" font-weight="700" letter-spacing="0.8" fill="{color}">{label}</text>
+        </svg>
+    </div>
+    """
+
+
 # ---------------------------------------------------------
-# 4. LOAD ASSETS & SIDEBAR CONTROLS
+# 4. LOAD ASSETS & EASY SIDEBAR CONTROLS
 # ---------------------------------------------------------
 siamese_model, svm_model, scaler, default_threshold = load_ai_assets()
 
 with st.sidebar:
-    st.markdown("### ⚙️ Forensic Engine Controls")
-    st.success("● System Online & Ready")
+    st.markdown("### ⚙️ Easy Settings")
+    st.caption("Adjust how strict the signature check should be.")
 
     engine_choice = st.selectbox(
-        "AI Verification Architecture",
-        ["Siamese Neural Network", "Classical HOG + SVM"],
-        help="Siamese CNN compares learned deep embeddings (78.44% CEDAR accuracy, 9.33% FAR).",
+        "Choose AI Model",
+        [
+            "Siamese Neural Network (Recommended)",
+            "Classical HOG + SVM (Baseline)",
+        ],
+        help="Siamese Neural Network is our primary deep learning model (more accurate on real handwriting).",
     )
 
     threshold = st.slider(
-        "Biometric Decision Threshold",
+        "Strictness Level (Passing Score)",
         min_value=0.50,
         max_value=0.98,
         value=float(round(default_threshold, 2)),
         step=0.01,
-        help="Optimal EER cutoff is 0.81 for scanned signatures. Lower to ~0.78–0.80 for mobile camera photos.",
+        help="81% is the recommended default. Lower slightly to 78%–80% for phone camera photos.",
     )
 
     st.markdown("---")
-    st.markdown("### 🛡️ Security Trade-Off Guide")
+    st.markdown("### 💡 Quick Tips")
     st.info(
-        f"**Active Cutoff:** `{threshold*100:.0f}%`\n\n"
-        "• **Higher Cutoff (`> 0.85`):** Stricter banking security (minimizes False Acceptance).\n\n"
-        "• **Balanced Cutoff (`0.81`):** EER-optimized equilibrium.\n\n"
-        "• **Mobile Photo Tip:** Use `0.78 – 0.80` to allow camera lighting variance."
+        f"**Current Passing Score:** `{threshold*100:.0f}%`\n\n"
+        "• **81% (Default):** Best balance for scanned signatures.\n\n"
+        "• **78% – 80%:** Recommended if you take a photo with your mobile camera.\n\n"
+        "• **Plain White Paper:** Gives the cleanest and most accurate result."
     )
-
-    st.markdown("---")
-    st.caption("Built with OpenCV • TensorFlow • Scikit-Learn • CEDAR Biometric Dataset")
 
 
 # ---------------------------------------------------------
-# 5. EXECUTIVE HERO HEADER
+# 5. FRIENDLY WELCOME HEADER
 # ---------------------------------------------------------
 st.markdown(
     """
-    <div class="hero-card">
-        <div class="hero-title">✒️ Signature Analyzer — Forensic Biometric Verification</div>
-        <div class="hero-sub">
-            Automated Offline Handwritten Signature Authentication powered by OpenCV Morphological Normalization & Deep Siamese Metric Learning.
+    <div class="welcome-banner">
+        <div class="brand-wrap">
+            <div class="brand-logo">✒️</div>
+            <div>
+                <h1 class="app-heading">Signature Analyzer</h1>
+                <div class="app-tagline">Check if a handwritten signature is genuine or forged in 3 simple steps.</div>
+            </div>
         </div>
-        <div class="badge-row">
-            <span class="hero-badge">🧠 Deep Siamese CNN (ROC-AUC: 0.8374)</span>
-            <span class="hero-badge">📊 CEDAR Benchmark (55 Writers)</span>
-            <span class="hero-badge">🔬 128×256 Binary Tensor Alignment</span>
-            <span class="hero-badge">🛡️ Low FAR Security (9.33%)</span>
-        </div>
+        <div class="ready-chip">● Ready to Verify</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -336,93 +460,109 @@ st.markdown(
 
 
 # ---------------------------------------------------------
-# 6. MAIN TABS
+# 6. MAIN TABS (CLEAN & INTUITIVE)
 # ---------------------------------------------------------
-tab_verify, tab_metrics, tab_guide = st.tabs(
+tab_verify, tab_results = st.tabs(
     [
-        "🔍 Live Signature Verification",
-        "📈 Model Benchmarks & Security Curves",
-        "📘 Architecture & Capture Guide",
+        "🔍 Verify a Signature",
+        "📊 Accuracy & Test Results",
     ]
 )
 
-# ==================== TAB 1: LIVE VERIFICATION ====================
+# ==================== TAB 1: VERIFY A SIGNATURE ====================
 with tab_verify:
     mode = st.radio(
-        "Select Input Mode:",
+        "How would you like to test?",
         [
-            "📤 Upload Custom Signatures",
-            "✅ Quick Demo: Genuine Signature Match",
-            "🚨 Quick Demo: Skilled Forgery Attempt",
+            "📤 Upload Your Own Signatures",
+            "✅ Try a Genuine Example (1-Click)",
+            "🚨 Try a Forged Example (1-Click)",
         ],
         horizontal=True,
     )
 
     ref_img, q_img = None, None
-    ref_label, q_label = "Uploaded Reference", "Uploaded Questioned"
 
-    if mode == "📤 Upload Custom Signatures":
-        col_u1, col_u2 = st.columns(2, gap="large")
-        with col_u1:
-            with st.container(border=True):
-                st.markdown('<div class="upload-header">1️⃣ Reference Signature (Known Authentic)</div>', unsafe_allow_html=True)
-                st.caption("Upload the verified specimen on file (PNG, JPG, TIF).")
-                ref_file = st.file_uploader(
-                    "Upload Reference", type=["png", "jpg", "jpeg", "tif"], key="ref_up", label_visibility="collapsed"
-                )
-                if ref_file:
-                    ref_img = Image.open(ref_file)
-                    ref_label = ref_file.name
-                    st.image(ref_img, caption=f"Specimen: {ref_label} ({ref_img.size[0]}×{ref_img.size[1]} px)", use_container_width=True)
+    if mode == "📤 Upload Your Own Signatures":
+        col1, col2 = st.columns(2, gap="large")
+        with col1:
+            st.markdown(
+                """
+                <div class="step-card">
+                    <span class="step-pill">Step 1 of 2</span>
+                    <div class="step-title">Upload Original Signature</div>
+                    <div class="step-help">Choose a clear photo or scan of the person's real, trusted signature.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            ref_file = st.file_uploader(
+                "Upload Original Signature",
+                type=["png", "jpg", "jpeg", "tif"],
+                key="ref_up",
+                label_visibility="collapsed",
+            )
+            if ref_file:
+                ref_img = Image.open(ref_file)
+                st.image(ref_img, caption=f"Original: {ref_file.name}", use_container_width=True)
 
-        with col_u2:
-            with st.container(border=True):
-                st.markdown('<div class="upload-header">2️⃣ Questioned Signature (To Be Verified)</div>', unsafe_allow_html=True)
-                st.caption("Upload the suspect/test signature to verify authenticity.")
-                q_file = st.file_uploader(
-                    "Upload Questioned", type=["png", "jpg", "jpeg", "tif"], key="q_up", label_visibility="collapsed"
-                )
-                if q_file:
-                    q_img = Image.open(q_file)
-                    q_label = q_file.name
-                    st.image(q_img, caption=f"Questioned: {q_label} ({q_img.size[0]}×{q_img.size[1]} px)", use_container_width=True)
+        with col2:
+            st.markdown(
+                """
+                <div class="step-card">
+                    <span class="step-pill">Step 2 of 2</span>
+                    <div class="step-title">Upload Signature to Check</div>
+                    <div class="step-help">Choose the signature you want to verify against the original above.</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            q_file = st.file_uploader(
+                "Upload Signature to Check",
+                type=["png", "jpg", "jpeg", "tif"],
+                key="q_up",
+                label_visibility="collapsed",
+            )
+            if q_file:
+                q_img = Image.open(q_file)
+                st.image(q_img, caption=f"To Check: {q_file.name}", use_container_width=True)
+
+        if not ref_file and not q_file:
+            st.info("👆 **Start here:** Upload both signature images above, or select **Try a Genuine / Forged Example** to see an instant demo.")
 
     else:
-        demo_ref_path = os.path.join("test_images", "demo_ref.png")
-        demo_target_path = (
+        demo_ref = os.path.join("test_images", "demo_ref.png")
+        demo_q = (
             os.path.join("test_images", "demo_genuine.png")
             if "Genuine" in mode
             else os.path.join("test_images", "demo_forged.png")
         )
-        if os.path.exists(demo_ref_path) and os.path.exists(demo_target_path):
-            ref_img = Image.open(demo_ref_path)
-            q_img = Image.open(demo_target_path)
-            ref_label = "CEDAR Writer #001 (Known Genuine)"
-            q_label = (
-                "CEDAR Writer #001 (Genuine Sample #2)"
-                if "Genuine" in mode
-                else "CEDAR Writer #001 (Skilled Forgery #1)"
-            )
-            col_d1, col_d2 = st.columns(2, gap="large")
-            with col_d1:
-                with st.container(border=True):
-                    st.markdown('<div class="upload-header">1️⃣ Reference Signature (Loaded Demo)</div>', unsafe_allow_html=True)
-                    st.image(ref_img, caption=ref_label, use_container_width=True)
-            with col_d2:
-                with st.container(border=True):
-                    st.markdown('<div class="upload-header">2️⃣ Questioned Signature (Loaded Demo)</div>', unsafe_allow_html=True)
-                    st.image(q_img, caption=q_label, use_container_width=True)
-        else:
-            st.warning("Demo files not found in `test_images/`. Please switch to Upload mode or run Part A command.")
+        if os.path.exists(demo_ref) and os.path.exists(demo_q):
+            ref_img = Image.open(demo_ref)
+            q_img = Image.open(demo_q)
+            c1, c2 = st.columns(2, gap="large")
+            with c1:
+                st.markdown(
+                    '<div class="step-card"><span class="step-pill">Example 1</span><div class="step-title">Original Signature (Writer #001)</div></div>',
+                    unsafe_allow_html=True,
+                )
+                st.image(ref_img, use_container_width=True)
+            with c2:
+                title_2 = "Second Genuine Signature (Same Person)" if "Genuine" in mode else "Forged Signature Attempt (Different Person)"
+                st.markdown(
+                    f'<div class="step-card"><span class="step-pill">Example 2</span><div class="step-title">{title_2}</div></div>',
+                    unsafe_allow_html=True,
+                )
+                st.image(q_img, use_container_width=True)
 
     st.markdown("")
-    analyze_clicked = st.button("🚀 Analyze & Verify Signatures", type="primary", use_container_width=False)
+    check_btn = st.button("🔍 Check Signature Authenticity", type="primary")
 
-    if analyze_clicked or (mode != "📤 Upload Custom Signatures" and ref_img is not None and q_img is not None):
+    if check_btn or (mode != "📤 Upload Your Own Signatures" and ref_img is not None and q_img is not None):
         if ref_img is None or q_img is None:
-            st.warning("⚠️ Please upload both a Reference Signature and a Questioned Signature before running verification.")
+            st.warning("⚠️ Please upload **both** signature images before clicking **Check Signature Authenticity**.")
         else:
-            with st.spinner("Extracting morphological ink strokes & computing biometric embeddings..."):
+            with st.spinner("Cleaning background noise and comparing handwriting strokes..."):
                 mask_ref = preprocess_signature(ref_img)
                 mask_q = preprocess_signature(q_img)
                 similarity, distance = run_verification(
@@ -431,195 +571,130 @@ with tab_verify:
 
             if similarity is not None:
                 is_genuine = similarity >= threshold
-                margin = (similarity - threshold) * 100.0
-                conf_tag = (
-                    "High Confidence"
-                    if abs(margin) >= 8.0
-                    else "Borderline — Secondary Review Recommended"
-                )
+                st.markdown("---")
 
-                if is_genuine:
-                    st.markdown(
-                        f"""
-                        <div class="verdict-genuine">
-                            <strong style="font-size:1.15rem;">✅ VERDICT: AUTHENTIC / GENUINE SIGNATURE</strong><br>
-                            Similarity score <strong>{similarity*100:.2f}%</strong> meets or exceeds the security threshold (<strong>{threshold*100:.0f}%</strong>) • <em>{conf_tag}</em>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    st.markdown(
-                        f"""
-                        <div class="verdict-forged">
-                            <strong style="font-size:1.15rem;">🚨 VERDICT: FORGERY DETECTED (REJECTED)</strong><br>
-                            Similarity score <strong>{similarity*100:.2f}%</strong> falls below the security threshold (<strong>{threshold*100:.0f}%</strong>) • <em>{conf_tag}</em>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
+                # Clear Plain-English Verdict + Visual Ring
+                left_res, right_res = st.columns([3, 1], vertical_alignment="center")
+                with left_res:
+                    if is_genuine:
+                        st.markdown(
+                            f"""
+                            <div class="result-pass">
+                                <div style="font-size:1.45rem; font-weight:800; margin-bottom:0.35rem;">
+                                    ✅ Genuine Signature — Match Confirmed
+                                </div>
+                                <div style="font-size:0.98rem; line-height:1.5;">
+                                    The handwriting patterns match closely with a <strong>{similarity*100:.1f}%</strong> match score, which passes the required <strong>{threshold*100:.0f}%</strong> security mark.
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        st.markdown(
+                            f"""
+                            <div class="result-fail">
+                                <div style="font-size:1.45rem; font-weight:800; margin-bottom:0.35rem;">
+                                    🚨 Forgery Warning — Signatures Do Not Match
+                                </div>
+                                <div style="font-size:0.98rem; line-height:1.5;">
+                                    The match score is only <strong>{similarity*100:.1f}%</strong>, which is below the required <strong>{threshold*100:.0f}%</strong> security mark. Significant stroke differences were detected.
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
 
-                # 4 KPI Cards
-                k1, k2, k3, k4 = st.columns(4)
-                with k1:
+                with right_res:
                     st.markdown(
-                        f"""<div class="kpi-card">
-                            <div class="kpi-label">Similarity Score</div>
-                            <div class="kpi-value">{similarity*100:.2f}%</div>
-                            <div class="kpi-note">Biometric Match</div>
-                        </div>""",
-                        unsafe_allow_html=True,
-                    )
-                with k2:
-                    st.markdown(
-                        f"""<div class="kpi-card">
-                            <div class="kpi-label">Applied Threshold</div>
-                            <div class="kpi-value">{threshold*100:.0f}%</div>
-                            <div class="kpi-note">Security Cutoff</div>
-                        </div>""",
-                        unsafe_allow_html=True,
-                    )
-                with k3:
-                    st.markdown(
-                        f"""<div class="kpi-card">
-                            <div class="kpi-label">Embedding Distance</div>
-                            <div class="kpi-value">{distance:.4f}</div>
-                            <div class="kpi-note">Lower = Closer Style</div>
-                        </div>""",
-                        unsafe_allow_html=True,
-                    )
-                with k4:
-                    sign_prefix = "+" if margin >= 0 else ""
-                    st.markdown(
-                        f"""<div class="kpi-card">
-                            <div class="kpi-label">Security Margin</div>
-                            <div class="kpi-value">{sign_prefix}{margin:.2f}%</div>
-                            <div class="kpi-note">Delta vs. Cutoff</div>
-                        </div>""",
+                        f'<div class="info-tile" style="padding:0.6rem;">{render_friendly_gauge(similarity*100, is_genuine)}</div>',
                         unsafe_allow_html=True,
                     )
 
                 st.markdown("")
-                st.progress(float(np.clip(similarity, 0.0, 1.0)), text=f"Biometric Confidence Meter: {similarity*100:.2f}%")
+                # 3 Easy-to-Understand Metric Cards
+                m1, m2, m3 = st.columns(3, gap="medium")
+                with m1:
+                    st.markdown(
+                        f"""
+                        <div class="info-tile">
+                            <div class="info-label">Match Score</div>
+                            <div class="info-number">{similarity*100:.1f}%</div>
+                            <div class="info-hint">Higher score = closer handwriting match</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with m2:
+                    st.markdown(
+                        f"""
+                        <div class="info-tile">
+                            <div class="info-label">Required Passing Score</div>
+                            <div class="info-number">{threshold*100:.0f}%</div>
+                            <div class="info-hint">Adjustable in the left sidebar</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with m3:
+                    st.markdown(
+                        f"""
+                        <div class="info-tile">
+                            <div class="info-label">Difference Distance</div>
+                            <div class="info-number">{distance:.4f}</div>
+                            <div class="info-hint">Lower number = fewer stroke differences</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 
-                # 3-Column Visual Forensic Inspection
-                st.markdown("#### 🔬 OpenCV Preprocessed Tensors & Stroke Alignment Overlay")
-                overlay_img = create_alignment_overlay(mask_ref, mask_q)
+                st.markdown("")
+                st.progress(float(np.clip(similarity, 0.0, 1.0)), text=f"Overall Match Confidence: {similarity*100:.1f}%")
 
-                v1, v2, v3 = st.columns(3)
+                # Friendly Explanation of OpenCV Preprocessed Images
+                st.markdown("#### 👁️ How the AI Sees Both Signatures (Cleaned Ink View)")
+                st.caption("Paper background and shadows are automatically removed so only the pen strokes are compared.")
+
+                v1, v2 = st.columns(2, gap="large")
                 with v1:
-                    st.image(
-                        (mask_ref * 255).astype(np.uint8),
-                        caption="1. Normalized Reference Tensor (128×256)",
-                        use_container_width=True,
-                    )
+                    st.markdown('<div class="vision-card"><div class="vision-label">1. Original Signature (Cleaned)</div></div>', unsafe_allow_html=True)
+                    st.image((mask_ref * 255).astype(np.uint8), use_container_width=True)
                 with v2:
-                    st.image(
-                        (mask_q * 255).astype(np.uint8),
-                        caption="2. Normalized Questioned Tensor (128×256)",
-                        use_container_width=True,
-                    )
-                with v3:
-                    st.image(
-                        overlay_img,
-                        caption="3. Stroke Overlay (White=Overlap | Cyan=Ref | Red=Quest)",
-                        use_container_width=True,
-                    )
-
-                # Downloadable Forensic Report
-                report_text = (
-                    "=====================================================\n"
-                    "   SIGNATURE ANALYZER — FORENSIC VERIFICATION REPORT\n"
-                    "=====================================================\n"
-                    f"Timestamp          : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-                    f"AI Engine          : {engine_choice}\n"
-                    f"Reference File     : {ref_label}\n"
-                    f"Questioned File    : {q_label}\n"
-                    f"Similarity Score   : {similarity*100:.2f}%\n"
-                    f"Decision Threshold : {threshold*100:.2f}%\n"
-                    f"Embedding Distance : {distance:.4f}\n"
-                    f"Security Margin    : {sign_prefix}{margin:.2f}%\n"
-                    f"Final Verdict      : {'AUTHENTIC / GENUINE' if is_genuine else 'FORGERY DETECTED'}\n"
-                    "=====================================================\n"
-                )
-                st.download_button(
-                    label="📄 Download Forensic Verification Report (.txt)",
-                    data=report_text,
-                    file_name=f"signature_audit_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
-                    mime="text/plain",
-                )
+                    st.markdown('<div class="vision-card"><div class="vision-label">2. Checked Signature (Cleaned)</div></div>', unsafe_allow_html=True)
+                    st.image((mask_q * 255).astype(np.uint8), use_container_width=True)
 
 
-# ==================== TAB 2: BENCHMARKS & METRICS ====================
-with tab_metrics:
-    st.markdown("### 📊 Unseen Test Writers Evaluation (CEDAR Dataset — 450 Test Pairs)")
-    st.caption(
-        "Evaluated strictly on writer-independent test subjects never seen during training to prevent data leakage."
-    )
+# ==================== TAB 2: ACCURACY & TEST RESULTS ====================
+with tab_results:
+    st.markdown("### 📊 How Accurate Is This AI?")
+    st.caption("Tested on 450 unseen signature pairs from 55 real people (CEDAR Biometric Dataset).")
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Siamese Accuracy", "78.44%", "+9.55% vs SVM")
-    m2.metric("False Accept Rate (FAR)", "9.33%", "-19.56% vs SVM", delta_color="inverse")
-    m3.metric("Precision", "87.65%", "+17.88% vs SVM")
-    m4.metric("ROC-AUC Score", "0.8374", "+0.0792 vs SVM")
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Overall Accuracy", "78.44%", "+9.55% better than SVM")
+    k2.metric("Forgeries Blocked", "90.67%", "Only 9.33% false accepts")
+    k3.metric("Precision", "87.65%", "High reliability")
+    k4.metric("ROC-AUC Score", "0.8374", "Strong separation")
 
-    st.markdown("---")
+    st.markdown("")
     g1, g2 = st.columns(2, gap="large")
     with g1:
-        with st.container(border=True):
-            st.markdown("**1. Confusion Matrix (Unseen Writers)**")
-            cm_path = os.path.join("evaluation", "confusion_matrix.png")
-            if os.path.exists(cm_path):
-                st.image(cm_path, use_container_width=True)
-            st.caption("204 of 225 skilled forgeries were accurately blocked (only 21 false accepts).")
+        st.markdown('<div class="vision-card"><div class="vision-label">1. Test Prediction Breakdown (Confusion Matrix)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/confusion_matrix.png"):
+            st.image("evaluation/confusion_matrix.png", use_container_width=True)
+        st.caption("Shows how many forged and genuine signatures were correctly identified out of 450 tests.")
 
-        with st.container(border=True):
-            st.markdown("**3. ROC Curve: Siamese CNN vs. Classical SVM**")
-            roc_path = os.path.join("evaluation", "roc_auc_comparison.png")
-            if os.path.exists(roc_path):
-                st.image(roc_path, use_container_width=True)
-            st.caption("Deep Siamese metric learning consistently dominates handcrafted HOG+SVM across all cutoffs.")
+        st.markdown('<div class="vision-card"><div class="vision-label">3. Deep Learning vs. Traditional Method (ROC Curve)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/roc_auc_comparison.png"):
+            st.image("evaluation/roc_auc_comparison.png", use_container_width=True)
+        st.caption("The higher green line proves our Siamese Neural Network outperforms traditional HOG+SVM.")
 
     with g2:
-        with st.container(border=True):
-            st.markdown("**2. Biometric FAR vs. FRR & Equal Error Rate (EER)**")
-            eer_path = os.path.join("evaluation", "far_frr_eer_curve.png")
-            if os.path.exists(eer_path):
-                st.image(eer_path, use_container_width=True)
-            st.caption("Optimal threshold (0.81) balances false acceptance risk against genuine user convenience.")
+        st.markdown('<div class="vision-card"><div class="vision-label">2. Finding the Best Passing Score (81% Cutoff)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/far_frr_eer_curve.png"):
+            st.image("evaluation/far_frr_eer_curve.png", use_container_width=True)
+        st.caption("Shows why 81% was chosen to balance blocking forgeries while accepting real signatures.")
 
-        with st.container(border=True):
-            st.markdown("**4. Contrastive Loss & EarlyStopping Convergence**")
-            loss_path = os.path.join("evaluation", "training_loss_curve.png")
-            if os.path.exists(loss_path):
-                st.image(loss_path, use_container_width=True)
-            st.caption("Validation loss converged cleanly at Epoch 10 (0.1174) before EarlyStopping halted overfitting.")
-
-
-# ==================== TAB 3: ARCHITECTURE & GUIDE ====================
-with tab_guide:
-    st.markdown("### 📘 System Pipeline & Best Practices for Live Testing")
-    c1, c2 = st.columns(2, gap="large")
-    with c1:
-        with st.container(border=True):
-            st.markdown("#### 🧠 How Signature Analyzer Works")
-            st.markdown(
-                """
-                1. **OpenCV Morphological Cleaning:** Converts scans/photos to grayscale, applies Gaussian denoising & Otsu adaptive thresholding, removes background specks, and extracts a tight bounding box around ink strokes.
-                2. **Scale-Invariant Normalization:** Resizes strokes while preserving exact aspect ratio and center-pads onto a uniform `128×256` binary tensor.
-                3. **Twin Siamese CNN Backbone:** Both signatures pass through identical weight-sharing convolutional layers to produce compact 128-D style embeddings.
-                4. **Contrastive Distance Scoring:** Computes Euclidean distance between embeddings—genuine pairs cluster near `0.0`, while skilled forgeries are pushed apart.
-                """
-            )
-    with c2:
-        with st.container(border=True):
-            st.markdown("#### 📸 Tips for Testing Your Own Paper Signature")
-            st.markdown(
-                """
-                * **Use Plain White Paper:** Avoid lined or checkered notebook pages so OpenCV only detects ink strokes.
-                * **Dark Ink Pen:** Use a black or dark blue ballpoint/gel pen for crisp Otsu thresholding contrast.
-                * **Even Overhead Lighting:** Hold your phone parallel to the paper without casting hand shadows.
-                * **Crop Tightly:** Crop out fingers, desk edges, or surrounding text before uploading.
-                * **Cross-Sensor Calibration:** Set the sidebar threshold to **`0.78 – 0.80`** when comparing smartphone camera photos.
-                """
-            )
+        st.markdown('<div class="vision-card"><div class="vision-label">4. AI Learning Progress (Training Loss)</div></div>', unsafe_allow_html=True)
+        if os.path.exists("evaluation/training_loss_curve.png"):
+            st.image("evaluation/training_loss_curve.png", use_container_width=True)
+        st.caption("Shows the model steadily improving during training and stopping at its best accuracy.")
